@@ -2,6 +2,7 @@
 #include <rex/ui/imgui_dialog.h>
 #include <rex/ui/imgui_drawer.h>
 #include <imgui.h>
+#include <cstdio>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
