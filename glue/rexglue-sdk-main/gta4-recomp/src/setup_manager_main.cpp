@@ -86,8 +86,7 @@ bool SaveChecksumBaseline(const Scan& scan) {
   const fs::path path = fs::path(kRoot) / "Diagnostics/checksum-baseline.txt";
   std::ofstream out(path, std::ios::trunc);
   if (!out) return false;
-  out << "# CRC32 baseline for required files; this detects later changes, not authenticity.\n"
-      << "default.xex " << std::hex << std::setw(8) << std::setfill('0')
+  out << "default.xex " << std::hex << std::setw(8) << std::setfill('0')
       << scan.xex_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xex") << "\n"
       << "default.xexp " << std::hex << std::setw(8) << std::setfill('0')
       << scan.xexp_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xexp") << "\n";
