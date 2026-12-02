@@ -86,11 +86,11 @@ bool SaveChecksumBaseline(const Scan& scan) {
   const fs::path path = fs::path(kRoot) / "Diagnostics/checksum-baseline.txt";
   std::ofstream out(path, std::ios::trunc);
   if (!out) return false;
-  out << "# CRC32 baseline for required files; this detects later changes, not authenticity.\\n"
+  out << "# CRC32 baseline for required files; this detects later changes, not authenticity.\n"
       << "default.xex " << std::hex << std::setw(8) << std::setfill('0')
-      << scan.xex_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xex") << "\\n"
+      << scan.xex_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xex") << "\n"
       << "default.xexp " << std::hex << std::setw(8) << std::setfill('0')
-      << scan.xexp_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xexp") << "\\n";
+      << scan.xexp_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xexp") << "\n";
   return static_cast<bool>(out);
 }
 
@@ -188,13 +188,16 @@ Scan ScanFiles() {
 
   std::ofstream status(root / "setup-status.txt", std::ios::trunc);
   if (status) {
-    status << "GTA IV SETUP MANAGER v1.04\nLast scan: " << Now()
+    status << "GTA IV SETUP MANAGER v1.05\nLast scan: " << s.last_scan
            << "\nFolders: " << (s.folders ? "READY" : "ERROR")
            << "\ndefault.xex: " << (s.xex ? "FOUND" : "MISSING")
            << "\ndefault.xexp: " << (s.xexp ? "FOUND" : "MISSING")
            << "\nupdate/: " << (s.update ? "FOUND" : "NOT DETECTED")
            << "\nRegular files: " << s.file_count
            << "\nTotal data: " << FormatBytes(s.total_bytes)
+           << "\ndefault.xex CRC32: " << (s.xex_hash_ok ? std::to_string(s.xex_crc) : "UNAVAILABLE")
+           << "\ndefault.xexp CRC32: " << (s.xexp_hash_ok ? std::to_string(s.xexp_crc) : "UNAVAILABLE")
+           << "\nChecksum baseline: " << s.integrity_message
            << "\nDestination: " << game.string()
            << "\nUse compatible prepared game data you are authorized to use. "
               "The manager does not create substitute game binaries.\n";
@@ -263,7 +266,8 @@ class SetupDialog final : public rex::ui::ImGuiDialog {
       if (!scan_.error.empty())
         ImGui::TextColored(ImVec4(1, .3f, .35f, 1), "ERROR: %s", scan_.error.c_str());
       ImGui::Separator();
-      if (ImGui::Button("SAVE CHECKSUM BASELINE", ImVec2(250, 42))) {\n        if (SaveChecksumBaseline(scan_)) { scan_.baseline_loaded = true; scan_.baseline_matches = true; scan_.integrity_message = "Baseline saved for required files"; }\n        else scan_.error = "Cannot save baseline; both required files must be present";\n      }\n      ImGui::SameLine();\n      if (ImGui::Button("SCAN AGAIN", ImVec2(180, 42))) {
+      if (ImGui::Button("SAVE CHECKSUM BASELINE", ImVec2(250, 42))) {\n        if (SaveChecksumBaseline(scan_)) { scan_.baseline_loaded = true; scan_.baseline_matches = true; scan_.integrity_message = "Baseline saved for required files"; }
+        else scan_.error = "Cannot save baseline; both required files must be present";\n      }\n      ImGui::SameLine();\n      if (ImGui::Button("SCAN AGAIN", ImVec2(180, 42))) {
         try { scan_ = ScanFiles(); }
         catch (const std::exception& e) {
           scan_.error = e.what();
