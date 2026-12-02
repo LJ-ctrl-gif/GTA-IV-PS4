@@ -83,13 +83,19 @@ bool CalculateCrc32(const fs::path& path, unsigned long& result) {
 
 bool SaveChecksumBaseline(const Scan& scan) {
   if (!scan.xex_hash_ok || !scan.xexp_hash_ok) return false;
-  const fs::path path = fs::path(kRoot) / "Diagnostics/checksum-baseline.txt";
+  const fs::path root(kRoot);
+  std::error_code ec;
+  const auto xex_size = fs::file_size(root / "game/default.xex", ec);
+  if (ec) return false;
+  const auto xexp_size = fs::file_size(root / "game/default.xexp", ec);
+  if (ec) return false;
+  const fs::path path = root / "Diagnostics/checksum-baseline.txt";
   std::ofstream out(path, std::ios::trunc);
   if (!out) return false;
   out << "default.xex " << std::hex << std::setw(8) << std::setfill('0')
-      << scan.xex_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xex") << "\n"
+      << scan.xex_crc << std::dec << " " << xex_size << "\n"
       << "default.xexp " << std::hex << std::setw(8) << std::setfill('0')
-      << scan.xexp_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xexp") << "\n";
+      << scan.xexp_crc << std::dec << " " << xexp_size << "\n";
   return static_cast<bool>(out);
 }
 
