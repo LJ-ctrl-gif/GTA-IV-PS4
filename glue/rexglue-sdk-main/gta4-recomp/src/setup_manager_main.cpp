@@ -15,8 +15,23 @@ constexpr const char* kRoot = "/data/LibertyRecomp";
 
 struct Scan {
   bool folders = false, xex = false, xexp = false, update = false;
+  unsigned long long file_count = 0;
+  unsigned long long total_bytes = 0;
   std::string error;
 };
+
+std::string FormatBytes(unsigned long long bytes) {
+  const char* units[] = {"B", "KiB", "MiB", "GiB", "TiB"};
+  double value = static_cast<double>(bytes);
+  unsigned int unit = 0;
+  while (value >= 1024.0 && unit < 4) {
+    value /= 1024.0;
+    ++unit;
+  }
+  char buffer[48]{};
+  std::snprintf(buffer, sizeof(buffer), "%.2f %s", value, units[unit]);
+  return buffer;
+}
 
 std::string Now() {
   const std::time_t value = std::time(nullptr);
@@ -65,6 +80,22 @@ Scan ScanFiles() {
   ec.clear();
   s.update = fs::is_directory(game / "update", ec) && !ec;
 
+  // Verify the transferred directory by counting regular files and their
+  // aggregate size. This is metadata-only; it never reads or alters file data.
+  ec.clear();
+  fs::recursive_directory_iterator it(
+      game, fs::directory_options::skip_permission_denied, ec), end;
+  while (!ec && it != end) {
+    std::error_code file_ec;
+    if (it->is_regular_file(file_ec) && !file_ec) {
+      ++s.file_count;
+      const auto size = it->file_size(file_ec);
+      if (!file_ec) s.total_bytes += static_cast<unsigned long long>(size);
+    }
+    it.increment(ec);
+  }
+  if (ec && s.error.empty()) s.error = "File scan: " + ec.message();
+
   // Keep a phone-friendly transfer guide beside the status report. GoldHEN's
   // existing FTP service is the receiver; this utility does not open a new
   // network listener or modify the user's existing FTP configuration.
@@ -94,6 +125,8 @@ Scan ScanFiles() {
            << "\ndefault.xex: " << (s.xex ? "FOUND" : "MISSING")
            << "\ndefault.xexp: " << (s.xexp ? "FOUND" : "MISSING")
            << "\nupdate/: " << (s.update ? "FOUND" : "NOT DETECTED")
+           << "\nRegular files: " << s.file_count
+           << "\nTotal data: " << FormatBytes(s.total_bytes)
            << "\nDestination: " << game.string()
            << "\nUse compatible prepared game data you are authorized to use. "
               "The manager does not create substitute game binaries.\n";
@@ -134,6 +167,8 @@ class SetupDialog final : public rex::ui::ImGuiDialog {
       ImGui::BulletText("default.xex: %s", scan_.xex ? "FOUND" : "MISSING");
       ImGui::BulletText("default.xexp: %s", scan_.xexp ? "FOUND" : "MISSING");
       ImGui::BulletText("update/: %s", scan_.update ? "FOUND" : "NOT DETECTED");
+      ImGui::BulletText("Files scanned: %llu", scan_.file_count);
+      ImGui::BulletText("Total data: %s", FormatBytes(scan_.total_bytes).c_str());
       ImGui::Spacing();
       ImGui::Text("ANDROID TO PS4 TRANSFER");
       ImGui::BulletText("Receiver: GoldHEN FTP already running on your PS4");
@@ -143,6 +178,7 @@ class SetupDialog final : public rex::ui::ImGuiDialog {
                          "your authorized prepared files to the destination above.");
       ImGui::TextWrapped("When upload finishes, select SCAN AGAIN to refresh the "
                          "file checks. Transfer guide: /data/LibertyRecomp/transfer-guide.txt");
+      ImGui::TextDisabled("Scan summary counts files and bytes; it does not verify game-file integrity.");
       ImGui::TextDisabled("This manager does not download or generate copyrighted game data.");
       if (!scan_.error.empty())
         ImGui::TextColored(ImVec4(1, .3f, .35f, 1), "ERROR: %s", scan_.error.c_str());
