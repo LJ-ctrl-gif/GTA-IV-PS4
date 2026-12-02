@@ -266,8 +266,12 @@ class SetupDialog final : public rex::ui::ImGuiDialog {
       if (!scan_.error.empty())
         ImGui::TextColored(ImVec4(1, .3f, .35f, 1), "ERROR: %s", scan_.error.c_str());
       ImGui::Separator();
-      if (ImGui::Button("SAVE CHECKSUM BASELINE", ImVec2(250, 42))) {\n        if (SaveChecksumBaseline(scan_)) { scan_.baseline_loaded = true; scan_.baseline_matches = true; scan_.integrity_message = "Baseline saved for required files"; }
-        else scan_.error = "Cannot save baseline; both required files must be present";\n      }\n      ImGui::SameLine();\n      if (ImGui::Button("SCAN AGAIN", ImVec2(180, 42))) {
+      if (ImGui::Button("SAVE CHECKSUM BASELINE", ImVec2(250, 42))) {
+        if (SaveChecksumBaseline(scan_)) { scan_.baseline_loaded = true; scan_.baseline_matches = true; scan_.integrity_message = "Baseline saved for required files"; }
+        else scan_.error = "Cannot save baseline; both required files must be present";
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("SCAN AGAIN", ImVec2(180, 42))) {
         try { scan_ = ScanFiles(); }
         catch (const std::exception& e) {
           scan_.error = e.what();
