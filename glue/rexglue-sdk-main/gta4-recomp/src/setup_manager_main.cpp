@@ -2,11 +2,15 @@
 #include <rex/ui/imgui_dialog.h>
 #include <rex/ui/imgui_drawer.h>
 #include <imgui.h>
+#include <zlib.h>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iomanip>
+#include <map>
+#include <sstream>
 #include <string>
 #include <system_error>
 
@@ -20,6 +24,10 @@ struct Scan {
   unsigned long long total_bytes = 0;
   std::string error;
   std::string last_scan;
+  bool xex_hash_ok = false, xexp_hash_ok = false;
+  unsigned long xex_crc = 0, xexp_crc = 0;
+  bool baseline_loaded = false, baseline_matches = false;
+  std::string integrity_message = "No checksum baseline saved";
 };
 
 std::string FormatBytes(unsigned long long bytes) {
@@ -56,6 +64,36 @@ bool HasData(const fs::path& path) {
   return fs::is_regular_file(path, ec) && !ec && fs::file_size(path, ec) > 0 && !ec;
 }
 
+bool CalculateCrc32(const fs::path& path, unsigned long& result) {
+  std::ifstream input(path, std::ios::binary);
+  if (!input) return false;
+  uLong crc = crc32(0L, Z_NULL, 0);
+  char buffer[64 * 1024];
+  while (input) {
+    input.read(buffer, sizeof(buffer));
+    const std::streamsize count = input.gcount();
+    if (count > 0)
+      crc = crc32(crc, reinterpret_cast<const Bytef*>(buffer),
+                  static_cast<uInt>(count));
+  }
+  if (!input.eof()) return false;
+  result = static_cast<unsigned long>(crc);
+  return true;
+}
+
+bool SaveChecksumBaseline(const Scan& scan) {
+  if (!scan.xex_hash_ok || !scan.xexp_hash_ok) return false;
+  const fs::path path = fs::path(kRoot) / "Diagnostics/checksum-baseline.txt";
+  std::ofstream out(path, std::ios::trunc);
+  if (!out) return false;
+  out << "# CRC32 baseline for required files; this detects later changes, not authenticity.\\n"
+      << "default.xex " << std::hex << std::setw(8) << std::setfill('0')
+      << scan.xex_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xex") << "\\n"
+      << "default.xexp " << std::hex << std::setw(8) << std::setfill('0')
+      << scan.xexp_crc << std::dec << " " << fs::file_size(fs::path(kRoot) / "game/default.xexp") << "\\n";
+  return static_cast<bool>(out);
+}
+
 Scan ScanFiles() {
   Scan s;
   s.last_scan = Now();
@@ -80,6 +118,33 @@ Scan ScanFiles() {
   s.folders = s.folders && fs::is_directory(root / "Diagnostics", ec) && !ec;
   s.xex = HasData(game / "default.xex");
   s.xexp = HasData(game / "default.xexp");
+  if (s.xex) s.xex_hash_ok = CalculateCrc32(game / "default.xex", s.xex_crc);
+  if (s.xexp) s.xexp_hash_ok = CalculateCrc32(game / "default.xexp", s.xexp_crc);
+  if (s.xex_hash_ok && s.xexp_hash_ok) {
+    std::ifstream baseline(root / "Diagnostics/checksum-baseline.txt");
+    if (baseline) {
+      std::map<std::string, std::pair<unsigned long, unsigned long long>> saved;
+      std::string name;
+      unsigned long crc = 0;
+      unsigned long long size = 0;
+      while (baseline >> name >> std::hex >> crc >> std::dec >> size)
+        saved[name] = {crc, size};
+      if (saved.count("default.xex") && saved.count("default.xexp")) {
+        s.baseline_loaded = true;
+        const bool xex_match = saved["default.xex"].first == s.xex_crc &&
+          saved["default.xex"].second == fs::file_size(game / "default.xex");
+        const bool xexp_match = saved["default.xexp"].first == s.xexp_crc &&
+          saved["default.xexp"].second == fs::file_size(game / "default.xexp");
+        s.baseline_matches = xex_match && xexp_match;
+        s.integrity_message = s.baseline_matches ? "Checksums match saved baseline" :
+          "CHECKSUM MISMATCH - required files changed";
+      } else {
+        s.integrity_message = "Baseline incomplete; save a new baseline";
+      }
+    }
+  } else {
+    s.integrity_message = "Cannot checksum both required files";
+  }
   ec.clear();
   s.update = fs::is_directory(game / "update", ec) && !ec;
 
@@ -155,7 +220,7 @@ class SetupDialog final : public rex::ui::ImGuiDialog {
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize)) {
       ImGui::TextColored(ImVec4(.95f, .12f, .25f, 1), "GTA IV SETUP MANAGER");
       ImGui::SameLine();
-      ImGui::TextDisabled("VERSION 1.04");
+      ImGui::TextDisabled("VERSION 1.05");
       ImGui::Separator();
       const bool ready = scan_.folders && scan_.xex && scan_.xexp;
       ImGui::TextColored(ready ? ImVec4(.25f, .9f, .5f, 1) : ImVec4(1, .3f, .35f, 1),
@@ -173,6 +238,10 @@ class SetupDialog final : public rex::ui::ImGuiDialog {
       ImGui::BulletText("Files scanned: %llu", scan_.file_count);
       ImGui::BulletText("Total data: %s", FormatBytes(scan_.total_bytes).c_str());
       ImGui::TextDisabled("Last scan: %s", scan_.last_scan.c_str());
+      ImGui::Text("FILE INTEGRITY CHECK");
+      ImGui::BulletText("default.xex CRC32: %s", scan_.xex_hash_ok ? "CALCULATED" : "UNAVAILABLE");
+      ImGui::BulletText("default.xexp CRC32: %s", scan_.xexp_hash_ok ? "CALCULATED" : "UNAVAILABLE");
+      ImGui::TextColored(scan_.baseline_loaded ? (scan_.baseline_matches ? ImVec4(.25f,.9f,.5f,1) : ImVec4(1,.3f,.35f,1)) : ImVec4(.7f,.7f,.7f,1), "%s", scan_.integrity_message.c_str());
       ImGui::Text("REQUIRED ITEMS STILL MISSING");
       if (!scan_.xex) ImGui::BulletText("Upload default.xex");
       if (!scan_.xexp) ImGui::BulletText("Upload default.xexp");
@@ -189,12 +258,12 @@ class SetupDialog final : public rex::ui::ImGuiDialog {
                          "your authorized prepared files to the destination above.");
       ImGui::TextWrapped("When upload finishes, select SCAN AGAIN to refresh the "
                          "file checks. Transfer guide: /data/LibertyRecomp/transfer-guide.txt");
-      ImGui::TextDisabled("Scan summary counts files and bytes; it does not verify game-file integrity.");
+      ImGui::TextDisabled("CRC32 compares the two required files with a baseline you save; it does not prove authenticity.");
       ImGui::TextDisabled("This manager does not download or generate copyrighted game data.");
       if (!scan_.error.empty())
         ImGui::TextColored(ImVec4(1, .3f, .35f, 1), "ERROR: %s", scan_.error.c_str());
       ImGui::Separator();
-      if (ImGui::Button("SCAN AGAIN", ImVec2(180, 42))) {
+      if (ImGui::Button("SAVE CHECKSUM BASELINE", ImVec2(250, 42))) {\n        if (SaveChecksumBaseline(scan_)) { scan_.baseline_loaded = true; scan_.baseline_matches = true; scan_.integrity_message = "Baseline saved for required files"; }\n        else scan_.error = "Cannot save baseline; both required files must be present";\n      }\n      ImGui::SameLine();\n      if (ImGui::Button("SCAN AGAIN", ImVec2(180, 42))) {
         try { scan_ = ScanFiles(); }
         catch (const std::exception& e) {
           scan_.error = e.what();
