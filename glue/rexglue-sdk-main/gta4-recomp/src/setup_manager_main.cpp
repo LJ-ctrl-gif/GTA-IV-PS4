@@ -19,6 +19,7 @@ struct Scan {
   unsigned long long file_count = 0;
   unsigned long long total_bytes = 0;
   std::string error;
+  std::string last_scan;
 };
 
 std::string FormatBytes(unsigned long long bytes) {
@@ -57,6 +58,7 @@ bool HasData(const fs::path& path) {
 
 Scan ScanFiles() {
   Scan s;
+  s.last_scan = Now();
   const fs::path root(kRoot), game = root / "game";
   std::error_code ec;
   for (const auto& folder : {root / "source", game, root / "Diagnostics"}) {
@@ -153,7 +155,7 @@ class SetupDialog final : public rex::ui::ImGuiDialog {
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize)) {
       ImGui::TextColored(ImVec4(.95f, .12f, .25f, 1), "GTA IV SETUP MANAGER");
       ImGui::SameLine();
-      ImGui::TextDisabled("VERSION 1.03");
+      ImGui::TextDisabled("VERSION 1.04");
       ImGui::Separator();
       const bool ready = scan_.folders && scan_.xex && scan_.xexp;
       ImGui::TextColored(ready ? ImVec4(.25f, .9f, .5f, 1) : ImVec4(1, .3f, .35f, 1),
@@ -170,6 +172,14 @@ class SetupDialog final : public rex::ui::ImGuiDialog {
       ImGui::BulletText("update/: %s", scan_.update ? "FOUND" : "NOT DETECTED");
       ImGui::BulletText("Files scanned: %llu", scan_.file_count);
       ImGui::BulletText("Total data: %s", FormatBytes(scan_.total_bytes).c_str());
+      ImGui::TextDisabled("Last scan: %s", scan_.last_scan.c_str());
+      ImGui::Text("REQUIRED ITEMS STILL MISSING");
+      if (!scan_.xex) ImGui::BulletText("Upload default.xex");
+      if (!scan_.xexp) ImGui::BulletText("Upload default.xexp");
+      if (!scan_.xex && !scan_.xexp) ImGui::TextDisabled("Both required files must be present and non-empty.");
+      else if (!scan_.xex && scan_.xexp) ImGui::TextDisabled("default.xexp found; default.xex is still required.");
+      else if (scan_.xex && !scan_.xexp) ImGui::TextDisabled("default.xex found; default.xexp is still required.");
+      else ImGui::TextDisabled("Required file presence checks passed.");
       ImGui::Spacing();
       ImGui::Text("ANDROID TO PS4 TRANSFER");
       ImGui::BulletText("Receiver: GoldHEN FTP already running on your PS4");
