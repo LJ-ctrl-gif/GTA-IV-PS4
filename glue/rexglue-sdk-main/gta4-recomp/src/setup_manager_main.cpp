@@ -123,7 +123,7 @@ Scan ScanFiles() {
 
   std::ofstream status(root / "setup-status.txt", std::ios::trunc);
   if (status) {
-    status << "GTA IV SETUP MANAGER v1.03\nLast scan: " << Now()
+    status << "GTA IV SETUP MANAGER v1.04\nLast scan: " << Now()
            << "\nFolders: " << (s.folders ? "READY" : "ERROR")
            << "\ndefault.xex: " << (s.xex ? "FOUND" : "MISSING")
            << "\ndefault.xexp: " << (s.xexp ? "FOUND" : "MISSING")
