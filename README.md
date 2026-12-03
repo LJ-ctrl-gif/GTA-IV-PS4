@@ -126,6 +126,10 @@ python3 tools/setup_repo.py
 See [Building Liberty Recompiled](docs/BUILDING.md) for build presets, CMake 4 support,
 prerequisites, and recovery from incomplete/manual dependency downloads.
 
+## PS4 Setup Manager
+
+This fork also includes a standalone PS4 utility, **GTA IV Setup Manager**. It checks prepared game-data paths, reports missing required files, and provides a GoldHEN FTP transfer guide. It does not include game assets or perform the transfer itself. See [GTA IV Setup Manager documentation](docs/GTA_IV_SETUP_MANAGER.md) and the [latest native PS4 build workflow](https://github.com/LJ-ctrl-gif/GTA-IV-PS4/actions/runs/46879378517).
+
 ## Documentation
 
 | Document | Description |

@@ -28,3 +28,20 @@ if(APPLE AND NOT TARGET MoltenVK)
 endif()
 
 add_subdirectory("${REXSDK_DIR}/gta4-recomp" "${CMAKE_CURRENT_BINARY_DIR}/gta4-recomp")
+
+# PacBrew installs the PS4 zlib headers and static archive under OPENORBIS/usr.
+# The PS4 sysroot intentionally excludes these portlib headers from its default
+# include search path, so add the portlib include directory to the Setup Manager.
+if(PS4 AND TARGET GTAIVSetupManager)
+    set(PS4_PORTLIB_INCLUDE_DIR "$ENV{OPENORBIS}/usr/include")
+    set(PS4_ZLIB_HEADER "${PS4_PORTLIB_INCLUDE_DIR}/zlib.h")
+    set(PS4_ZLIB_ARCHIVE "$ENV{OPENORBIS}/usr/lib/libz.a")
+    if(NOT EXISTS "${PS4_ZLIB_HEADER}")
+        message(FATAL_ERROR "PS4 zlib header not found: ${PS4_ZLIB_HEADER}. Install ps4-openorbis-portlibs.")
+    endif()
+    if(NOT EXISTS "${PS4_ZLIB_ARCHIVE}")
+        message(FATAL_ERROR "PS4 zlib archive not found: ${PS4_ZLIB_ARCHIVE}. Install ps4-openorbis-portlibs.")
+    endif()
+    target_include_directories(GTAIVSetupManager PRIVATE "${PS4_PORTLIB_INCLUDE_DIR}")
+    target_link_libraries(GTAIVSetupManager PRIVATE "${PS4_ZLIB_ARCHIVE}")
+endif()
